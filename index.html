@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>curl to fetch</title>
+<style>
+/* ===== 主题变量 ===== */
+:root{--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--muted:#7d8590;
+--accent:#58a6ff;--accent2:#1f6feb;--code-bg:#0d1117;--success:#3fb950;--error:#f85149;--radius:8px}
+[data-theme=light]{--bg:#ffffff;--surface:#f6f8fa;--border:#d0d7de;--text:#1f2328;--muted:#656d76;
+--accent:#0969da;--accent2:#0550ae;--code-bg:#f6f8fa;--success:#1a7f37;--error:#cf222e}
+[data-theme=warm]{--bg:#1c1917;--surface:#292524;--border:#44403c;--text:#fafaf9;--muted:#a8a29e;
+--accent:#fb923c;--accent2:#ea580c;--code-bg:#1c1917;--success:#4ade80;--error:#f87171}
+[data-theme=green]{--bg:#0a1a0f;--surface:#0f2517;--border:#1e4d2b;--text:#d1fae5;--muted:#6ee7b7;
+--accent:#34d399;--accent2:#059669;--code-bg:#0a1a0f;--success:#6ee7b7;--error:#fb7185}
+
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'SF Mono',Consolas,'Courier New',monospace;background:var(--bg);color:var(--text);
+min-height:100vh;transition:background .3s,color .3s}
+::selection{background:var(--accent2);color:#fff}
+
+/* ===== 布局 ===== */
+.wrap{max-width:1400px;margin:0 auto;padding:20px 16px}
+
+/* 分栏布局 */
+.split-container{display:flex;gap:0;margin-bottom:16px}
+.split-left{flex:1;min-width:300px;display:flex;flex-direction:column;gap:16px}
+.split-right{width:460px;min-width:250px;max-width:700px;display:flex;flex-direction:column}
+.resize-handle{width:6px;cursor:col-resize;background:transparent;position:relative;flex-shrink:0;margin:0 -3px;z-index:10}
+.resize-handle::before{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:4px;height:40px;background:var(--border);border-radius:2px;transition:.2s}
+.resize-handle:hover::before,.resize-handle.dragging::before{background:var(--accent)}
+.resize-handle:active{cursor:col-resize}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+header h1{font-size:1.5rem;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--muted));
+-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+header p{font-size:.75rem;color:var(--muted);margin-top:2px}
+
+/* 主题按钮 */
+.themes{display:flex;gap:6px}
+.themes button{width:28px;height:28px;border-radius:50%;border:2px solid var(--border);cursor:pointer;
+transition:transform .2s,border-color .2s}
+.themes button:hover{transform:scale(1.15);border-color:var(--accent)}
+.themes button.active{border-color:var(--accent);box-shadow:0 0 8px var(--accent)}
+.themes button[data-t=default]{background:linear-gradient(135deg,#0d1117,#161b22)}
+.themes button[data-t=light]{background:linear-gradient(135deg,#fff,#f6f8fa)}
+.themes button[data-t=warm]{background:linear-gradient(135deg,#1c1917,#292524)}
+.themes button[data-t=green]{background:linear-gradient(135deg,#0a1a0f,#0f2517)}
+
+/* 控件行 */
+.ctrl{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.ctrl select,.ctrl button{font-family:inherit;font-size:.8rem;padding:6px 14px;border-radius:var(--radius);
+border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;transition:.2s}
+.ctrl button:hover{border-color:var(--accent);color:var(--accent)}
+.ctrl select:focus{outline:none;border-color:var(--accent)}
+
+/* 文本区 */
+.box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:16px;transition:.3s}
+.box-head{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;
+background:var(--surface);border-bottom:1px solid var(--border);font-size:.75rem;color:var(--muted)}
+.box-head .label{display:flex;align-items:center;gap:6px}
+.box-head .label i,
+.box-head .label svg{color:var(--accent);flex-shrink:0}
+textarea,.code-block{width:100%;border:none;outline:none;resize:vertical;font-family:inherit;
+font-size:.82rem;line-height:1.6;padding:14px;background:var(--code-bg);color:var(--text);tab-size:2}
+textarea{min-height:120px}
+.code-block{min-height:160px;white-space:pre-wrap;word-break:break-all;overflow:auto;max-height:400px}
+
+/* 按钮组 */
+.btns{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.btn{font-family:inherit;font-size:.82rem;padding:8px 20px;border-radius:var(--radius);border:none;
+cursor:pointer;display:flex;align-items:center;gap:6px;transition:.2s;font-weight:600}
+.btn-primary{background:var(--accent2);color:#fff}
+.btn-primary:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.btn-outline{background:transparent;border:1px solid var(--border);color:var(--text)}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-exec{background:var(--success);color:#fff}
+.btn-exec:hover{filter:brightness(1.15)}
+.btn-exec:disabled{opacity:.5;cursor:not-allowed;filter:none}
+.toggle-switch{position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0;}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-switch .slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:var(--border);border-radius:999px;transition:.2s}
+.toggle-switch .slider:before{position:absolute;content:'';height:18px;width:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.toggle-switch input:checked + .slider{background:var(--accent)}
+.toggle-switch input:checked + .slider:before{transform:translateX(20px)}
+/* 响应区 */
+.resp-tabs{display:flex;gap:0;margin-bottom:0;position:relative}
+.resp-tabs button{flex:1;padding:8px;font-family:inherit;font-size:.78rem;border:1px solid var(--border);
+border-bottom:none;background:var(--surface);color:var(--muted);cursor:pointer;transition:.2s;
+border-radius:var(--radius) var(--radius) 0 0}
+.resp-tabs button.active{color:var(--accent);border-bottom-color:var(--surface);position:relative;z-index:1}
+.resp-fullscreen-btn{position:absolute;right:18px;top:18px;padding:4px 10px;font-size:.7rem;
+background:rgba(88,166,255,0.15);color:var(--accent);border:1px solid transparent;border-radius:4px;cursor:pointer;
+transition:.2s;opacity:0.6;z-index:2}
+.resp-fullscreen-btn:hover{opacity:1;background:rgba(88,166,255,0.25)}
+.resp-panel{display:flex;flex-direction:column;height:100%}
+.resp-body{border:1px solid var(--border);border-radius:0 0 var(--radius) var(--radius);background:var(--surface);flex:1;display:flex;flex-direction:column;min-height:0}
+.resp-panel:fullscreen, .resp-panel:-webkit-full-screen{width:100vw;height:100vh;max-height:none;position:fixed;top:0;left:0;z-index:999}
+.resp-panel:fullscreen .resp-content, .resp-panel:-webkit-full-screen .resp-content{max-height:calc(100vh - 80px);}
+.resp-content{padding:14px;font-size:.82rem;line-height:1.6;white-space:pre;word-break:break-all;
+flex:1;overflow-x:auto;overflow-y:auto;min-height:60px;background:var(--code-bg);color:var(--text)}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;
+font-size:.75rem;font-weight:600;margin-bottom:10px}
+.status.ok{background:rgba(63,185,80,.15);color:var(--success)}
+.status.err{background:rgba(248,81,73,.15);color:var(--error)}
+.status.wait{background:rgba(125,133,144,.15);color:var(--muted)}
+.status .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.status.wait .dot{animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+footer{text-align:center;font-size:.7rem;color:var(--muted);margin-top:24px;padding:12px;border-top:1px solid var(--border)}
+
+/* toast */
+.toast{position:fixed;top:20px;right:20px;padding:10px 18px;border-radius:var(--radius);
+background:var(--accent2);color:#fff;font-size:.8rem;font-family:inherit;
+transform:translateX(120%);transition:transform .3s;z-index:99}
+.toast.show{transform:translateX(0)}
+
+@media(max-width:600px){
+  .wrap{padding:12px 10px}
+  header h1{font-size:1.2rem}
+  .btns{flex-direction:column}
+  .btn{justify-content:center}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>curl to fetch</h1>
+      <p>将 curl 命令转换为浏览器 fetch 代码</p>
+    </div>
+    <div class="themes">
+      <button data-t="default" class="active" title="暗黑"></button>
+      <button data-t="light" title="明亮"></button>
+      <button data-t="warm" title="暖色"></button>
+      <button data-t="green" title="森林"></button>
+    </div>
+  </header>
+
+  <div class="ctrl">
+    <select id="encoding">
+      <option value="utf-8">UTF-8</option>
+      <option value="gbk">GBK</option>
+      <option value="iso-8859-1">ISO-8859-1</option>
+    </select>
+    <button onclick="loadExample()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12l7-7 7 7"/></svg> 载入示例</button>
+    <button onclick="clearAll()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg> 清空</button>
+    <button onclick="triggerFileInput()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 12l3 3 5-5"/></svg> 选择文件</button>
+    <button class="btn btn-outline" onclick="insertFilePath()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h8"/><path d="M8 12h8"/><path d="M8 18h5"/></svg> 插入文件路径</button>
+    <input type="file" id="fileInput" style="display:none" />
+    <span id="fileName" style="color:var(--muted);font-size:.82rem;margin-left:4px"></span>
+  </div>
+
+  <div class="split-container">
+    <div class="split-left">
+      <div class="box">
+        <div class="box-head"><span class="label"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12"/><path d="M6 20h12"/><path d="M6 12h12"/></svg> 输入 curl 命令</span></div>
+        <textarea id="curlInput" placeholder="粘贴 curl 命令..." spellcheck="false"></textarea>
+      </div>
+
+      <div class="box">
+        <div class="box-head"><span class="label"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 8h8"/><path d="M8 12h8"/></svg> 自定义 Header</span></div>
+        <div style="padding:14px;">
+          <div style="display:flex;gap:8px;margin-bottom:12px;">
+            <input type="text" id="customHeaderKey" placeholder="Header 名称（如：Authorization）" style="flex:1;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);font-family:inherit;font-size:.82rem;outline:none;">
+            <input type="text" id="customHeaderValue" placeholder="Header 值" style="flex:2;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text);font-family:inherit;font-size:.82rem;outline:none;">
+            <button class="btn btn-primary" onclick="addCustomHeader()" style="padding:8px 14px;font-size:.8rem;">添加</button>
+          </div>
+          <div id="customHeaderList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="btn btn-primary" onclick="convert()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.13-3.36L23 10"/><path d="M20.49 15a9 9 0 01-14.13 3.36L1 14"/></svg> 转换</button>
+        <button class="btn btn-outline" onclick="copyCode()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> 复制代码</button>
+        <button class="btn btn-exec" id="execBtn" onclick="execFetch()" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg> 页面内执行 fetch</button>
+      </div>
+
+      <div class="box">
+        <div class="box-head"><span class="label"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 8h8"/><path d="M8 12h8"/></svg> 生成的 fetch 代码</span></div>
+        <div class="code-block" id="codeOutput">// 请输入 curl 命令开始转换</div>
+      </div>
+    </div>
+
+    <div class="resize-handle" id="resizeHandle"></div>
+
+    <div class="split-right">
+      <div class="resp-panel">
+        <div class="resp-tabs">
+          <button class="active" onclick="switchTab(0,this)">响应体</button>
+          <button onclick="switchTab(1,this)">响应头</button>
+        </div>
+        <div class="resp-body" style="position:relative;">
+          <button class="resp-fullscreen-btn" onclick="toggleFullScreen()">全屏</button>
+          <div style="padding:12px">
+            <div class="status wait" id="statusBar"><span class="dot"></span> 等待执行</div>
+          </div>
+          <div class="resp-content" id="respBody"></div>
+          <div class="resp-content" id="respHeaders" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>所有请求均在浏览器本地执行，不会经过任何第三方服务器</footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 主题切换 ===== */
+document.querySelectorAll('.themes button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.themes button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    document.documentElement.setAttribute('data-theme', b.dataset.t === 'default' ? '' : b.dataset.t);
+    if (!b.dataset.t || b.dataset.t === 'default') document.documentElement.removeAttribute('data-theme');
+  };
+});
+
+/* ===== 实时转换 ===== */
+const curlInput = document.getElementById('curlInput');
+const codeOutput = document.getElementById('codeOutput');
+const execBtn = document.getElementById('execBtn');
+const fileInput = document.getElementById('fileInput');
+const fileNameLabel = document.getElementById('fileName');
+const customHeaderList = document.getElementById('customHeaderList');
+let lastFetchCode = '';
+let selectedFileName = '';
+let selectedFileContent = '';
+let selectedFileType = '';
+let customHeaders = [];
+
+/* ===== 自定义 Header 功能 ===== */
+function addCustomHeader() {
+  const keyInput = document.getElementById('customHeaderKey');
+  const valueInput = document.getElementById('customHeaderValue');
+  const key = keyInput.value.trim();
+  const value = valueInput.value.trim();
+  
+  if (!key) {
+    toast('请输入 Header 名称');
+    return;
+  }
+  
+  customHeaders.push({ key, value, enabled: true });
+  keyInput.value = '';
+  valueInput.value = '';
+  renderCustomHeaders();
+  updateOutput();
+  toast('Header 已添加');
+}
+
+function removeCustomHeader(index) {
+  customHeaders.splice(index, 1);
+  renderCustomHeaders();
+  updateOutput();
+}
+
+function toggleHeader(index) {
+  customHeaders[index].enabled = !customHeaders[index].enabled;
+  renderCustomHeaders();
+  updateOutput();
+}
+
+function renderCustomHeaders() {
+  customHeaderList.innerHTML = '';
+  customHeaders.forEach((header, index) => {
+    const div = document.createElement('div');
+    div.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px;background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);';
+    div.innerHTML = `
+      <span style="flex:1;font-size:.78rem;color:var(--accent);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(header.key)}</span>
+      <span style="flex:2;font-size:.78rem;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(header.value)}</span>
+      <label class="toggle-switch">
+        <input type="checkbox" onchange="toggleHeader(${index})" ${header.enabled ? 'checked' : ''}>
+        <span class="slider"></span>
+      </label>
+      <span style="font-size:.72rem;color:${header.enabled ? 'var(--accent)' : 'var(--muted)'};white-space:nowrap;">${header.enabled ? '启用' : '禁用'}</span>
+      <button onclick="removeCustomHeader(${index})" style="padding:4px 8px;font-size:.7rem;background:var(--error);color:#fff;border:none;border-radius:4px;cursor:pointer;white-space:nowrap;">删除</button>
+    `;
+    customHeaderList.appendChild(div);
+  });
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function updateOutput() {
+  const trimmed = curlInput.value.trim();
+  if (trimmed.startsWith('curl')) {
+    const code = generateFetch(trimmed);
+    if (code) {
+      codeOutput.textContent = code;
+      lastFetchCode = code;
+      execBtn.disabled = false;
+    }
+  }
+}
+
+fileInput.addEventListener('change', async () => {
+  if (fileInput.files && fileInput.files.length > 0) {
+    const file = fileInput.files[0];
+    selectedFileName = file.name;
+    selectedFileType = file.type || 'application/octet-stream';
+    try {
+      selectedFileContent = await file.text();
+      fileNameLabel.textContent = `已选择：${selectedFileName}`;
+      toast(`已选择文件：${selectedFileName}`);
+    } catch (err) {
+      selectedFileName = '';
+      selectedFileContent = '';
+      selectedFileType = '';
+      fileNameLabel.textContent = '';
+      toast('文件读取失败');
+    }
+  } else {
+    selectedFileName = '';
+    selectedFileContent = '';
+    selectedFileType = '';
+    fileNameLabel.textContent = '';
+  }
+});
+
+function getSelectedFileBody(body) {
+  if (typeof body !== 'string' || !body.startsWith('@')) return null;
+  const fileName = body.slice(1);
+  if (!fileName || fileName !== selectedFileName) return null;
+  return selectedFileContent;
+}
+
+function triggerFileInput() {
+  fileInput.value = '';
+  fileInput.click();
+}
+
+function insertFilePath() {
+  if (!selectedFileName) {
+    toast('请先选择本地文件');
+    return;
+  }
+  const pathText = `@${selectedFileName}`;
+  const start = curlInput.selectionStart;
+  const end = curlInput.selectionEnd;
+  curlInput.setRangeText(pathText, start, end, 'end');
+  curlInput.focus();
+  toast('已插入文件路径');
+}
+
+function escapeTemplateString(str) {
+  return str
+    .replace(/\\/g, '\\\\')
+    .replace(/`/g, '\\`')
+    .replace(/\$\{/g, '\\${');
+}
+
+curlInput.addEventListener('input', () => {
+  const trimmed = curlInput.value.trim();
+  if (!trimmed.startsWith('curl')) return;
+  const code = generateFetch(trimmed);
+  if (code) { codeOutput.textContent = code; lastFetchCode = code; execBtn.disabled = false; }
+});
+
+/* ===== curl 解析核心 ===== */
+function parseCurl(cmd) {
+  // 去掉行尾续行符
+  cmd = cmd.replace(/\\\s*\n\s*/g, ' ').trim();
+  const tokens = tokenize(cmd);
+  if (tokens[0] !== 'curl') return null;
+
+  let url = '', method = 'GET', headers = {}, body = null, hasData = false;
+  for (let i = 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === '-X' || t === '--request') { method = tokens[++i] || 'GET'; }
+    else if (t === '-H' || t === '--header') {
+      const h = tokens[++i] || '';
+      const idx = h.indexOf(':');
+      if (idx > 0) headers[h.slice(0, idx).trim()] = h.slice(idx + 1).trim();
+    }
+    else if (t === '-d' || t === '--data' || t === '--data-raw' || t === '--data-binary') {
+      body = tokens[++i]; hasData = true;
+    }
+    else if (t.startsWith('-d') && t.length > 2) { body = t.slice(2); hasData = true; }
+    else if (t === '-F' || t === '--form') { body = tokens[++i]; hasData = true; headers['Content-Type'] = headers['Content-Type'] || 'multipart/form-data'; }
+    else if (t === '-u' || t === '--user') {
+      const auth = tokens[++i] || '';
+      headers['Authorization'] = 'Basic ' + btoa(auth);
+    }
+    else if (t === '-b' || t === '--cookie') { headers['Cookie'] = tokens[++i]; }
+    else if (t === '-A' || t === '--user-agent') { headers['User-Agent'] = tokens[++i]; }
+    else if (t === '-e' || t === '--referer') { headers['Referer'] = tokens[++i]; }
+    else if (t === '--compressed') { headers['Accept-Encoding'] = headers['Accept-Encoding'] || 'gzip, deflate, br'; }
+    else if (!t.startsWith('-') && !url) { url = t; }
+  }
+  // 合并自定义 headers（会覆盖 curl 命令中的同名 header）
+  customHeaders.filter(h => h.enabled).forEach(h => {
+    headers[h.key] = h.value;
+  });
+  // 有 data 但没有手动指定 method 时默认 POST
+  if (hasData && method === 'GET' && !cmd.match(/-X\s/i)) method = 'POST';
+  if (!url) return null;
+  return { url, method: method.toUpperCase(), headers, body };
+}
+
+function tokenize(cmd) {
+  const tokens = []; let i = 0;
+  while (i < cmd.length) {
+    while (i < cmd.length && /\s/.test(cmd[i])) i++;
+    if (i >= cmd.length) break;
+    if (cmd[i] === "'") {
+      let s = ''; i++;
+      while (i < cmd.length && cmd[i] !== "'") s += cmd[i++];
+      i++; tokens.push(s);
+    } else if (cmd[i] === '"') {
+      let s = ''; i++;
+      while (i < cmd.length && cmd[i] !== '"') {
+        if (cmd[i] === '\\' && i + 1 < cmd.length) { s += cmd[++i]; } else { s += cmd[i]; }
+        i++;
+      }
+      i++; tokens.push(s);
+    } else if (cmd[i] === '$' && i + 1 < cmd.length && cmd[i + 1] === "'") {
+      // $'...' 语法的简单处理
+      let s = ''; i += 2;
+      while (i < cmd.length && cmd[i] !== "'") s += cmd[i++];
+      i++; tokens.push(s);
+    } else {
+      let s = '';
+      while (i < cmd.length && !/\s/.test(cmd[i])) s += cmd[i++];
+      tokens.push(s);
+    }
+  }
+  return tokens;
+}
+
+function generateFetch(cmd) {
+  const p = parseCurl(cmd);
+  if (!p) return null;
+  const lines = [];
+  lines.push(`fetch("${p.url}", {`);
+  lines.push(`  method: "${p.method}",`);
+  const hk = Object.keys(p.headers);
+  if (hk.length || p.body) {
+    lines.push('  headers: {');
+    hk.forEach(k => lines.push(`    "${k}": "${p.headers[k]}",`));
+    lines.push('  },');
+  }
+  if (p.body !== null) {
+    const fileBody = getSelectedFileBody(p.body);
+    if (fileBody !== null) {
+      lines.push(`  body: \`${escapeTemplateString(fileBody)}\`,`);
+    } else if (typeof p.body === 'string' && p.body.startsWith('@')) {
+      lines.push(`  // 本地文件 ${p.body.slice(1)} 需要先通过“选择文件”加载，再执行 fetch`);
+      lines.push(`  body: \`${escapeTemplateString(p.body)}\`,`);
+    } else {
+      try { JSON.parse(p.body); lines.push(`  body: JSON.stringify(${p.body}),`); }
+      catch { lines.push(`  body: \`${p.body.replace(/`/g, '\\`')}\`,`); }
+    }
+  }
+  lines.push('})');
+  lines.push('  .then(r => r.text())');
+  lines.push('  .then(data => console.log(data))');
+  lines.push('  .catch(err => console.error(err));');
+  return lines.join('\n');
+}
+
+/* ===== 转换按钮 ===== */
+function convert() {
+  const code = generateFetch(curlInput.value.trim());
+  if (!code) { toast('无法解析该 curl 命令'); return; }
+  codeOutput.textContent = code;
+  lastFetchCode = code;
+  execBtn.disabled = false;
+  toast('转换成功');
+}
+
+/* ===== 复制 ===== */
+function copyCode() {
+  const text = codeOutput.textContent;
+  if (!text || text.startsWith('//')) { toast('没有可复制的代码'); return; }
+  navigator.clipboard.writeText(text).then(() => toast('已复制到剪贴板'));
+}
+
+/* ===== 执行 fetch ===== */
+async function execFetch() {
+  const p = parseCurl(curlInput.value.trim());
+  if (!p) return;
+  const statusBar = document.getElementById('statusBar');
+  const respBody = document.getElementById('respBody');
+  const respHeaders = document.getElementById('respHeaders');
+  execBtn.disabled = true;
+  statusBar.className = 'status wait';
+  statusBar.innerHTML = '<span class="dot"></span> 请求中...';
+  respBody.textContent = '';
+  respHeaders.textContent = '';
+
+  const enc = document.getElementById('encoding').value;
+  const init = { method: p.method, headers: p.headers };
+  if (p.body !== null) {
+    const fileBody = getSelectedFileBody(p.body);
+    init.body = fileBody !== null ? fileBody : p.body;
+  }
+
+  try {
+    const r = await fetch(p.url, init);
+    // 响应头
+    let headStr = `HTTP ${r.status} ${r.statusText}\n\n`;
+    r.headers.forEach((v, k) => headStr += `${k}: ${v}\n`);
+    respHeaders.textContent = headStr;
+    // 响应体
+    const buf = await r.arrayBuffer();
+    let text;
+    try { text = new TextDecoder(enc).decode(buf); }
+    catch { text = new TextDecoder('utf-8').decode(buf); }
+    // 尝试格式化 JSON
+    try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+    respBody.textContent = text;
+    statusBar.className = r.ok ? 'status ok' : 'status err';
+    statusBar.innerHTML = `<span class="dot"></span> ${r.status} ${r.statusText}`;
+  } catch (e) {
+    respBody.textContent = e.message;
+    statusBar.className = 'status err';
+    statusBar.innerHTML = `<span class="dot"></span> 请求失败`;
+  }
+  execBtn.disabled = false;
+}
+
+/* ===== 标签切换 ===== */
+function switchTab(idx, btn) {
+  document.querySelectorAll('.resp-tabs button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('respBody').style.display = idx === 0 ? '' : 'none';
+  document.getElementById('respHeaders').style.display = idx === 1 ? '' : 'none';
+}
+
+function toggleFullScreen() {
+  const el = document.querySelector('.resp-panel');
+  if (!document.fullscreenElement) {
+    if (el.requestFullscreen) el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } else {
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const button = document.querySelector('.resp-fullscreen-btn');
+  if (!button) return;
+  button.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+});
+
+/* ===== 拖动调整宽度 ===== */
+const resizeHandle = document.getElementById('resizeHandle');
+const splitRight = document.querySelector('.split-right');
+let isDragging = false;
+
+resizeHandle.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  resizeHandle.classList.add('dragging');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  const container = document.querySelector('.split-container');
+  const rect = container.getBoundingClientRect();
+  const newWidth = rect.right - e.clientX;
+  const minW = 250, maxW = 700;
+  if (newWidth >= minW && newWidth <= maxW) {
+    splitRight.style.width = newWidth + 'px';
+  }
+});
+
+document.addEventListener('mouseup', () => {
+  if (isDragging) {
+    isDragging = false;
+    resizeHandle.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  }
+});
+
+/* ===== 示例 ===== */
+function loadExample() {
+  curlInput.value = `curl 'https://httpbin.org/get' \\
+  -H 'Accept: application/json' \\
+  -H 'User-Agent: curl-to-fetch/1.0' \\
+  --compressed`;
+  convert();
+}
+
+/* ===== 清空 ===== */
+function clearAll() {
+  curlInput.value = '';
+  codeOutput.textContent = '// 请输入 curl 命令开始转换';
+  lastFetchCode = '';
+  execBtn.disabled = true;
+  document.getElementById('respBody').textContent = '';
+  document.getElementById('respHeaders').textContent = '';
+  const sb = document.getElementById('statusBar');
+  sb.className = 'status wait';
+  sb.innerHTML = '<span class="dot"></span> 等待执行';
+  // 清空自定义 headers
+  customHeaders = [];
+  renderCustomHeaders();
+  document.getElementById('customHeaderKey').value = '';
+  document.getElementById('customHeaderValue').value = '';
+}
+
+/* ===== Toast ===== */
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1800);
+}
+</script>
+</body>
+</html>
